@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>光影特工：密室逃脫</title>
+    
+    <!-- 引入 React 和 ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 引入 Babel 用於解析 JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 引入 Tailwind CSS 用於樣式 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 字體 -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #000;
+            color: #e2e8f0;
+        }
+
+        /* 震動動畫 */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .shake-animation { animation: shake 0.5s infinite; }
+        
+        /* 門的轉場動畫 */
+        .door-transition { transition: transform 2s cubic-bezier(0.4, 0, 0.2, 1); }
+        .fade-out { opacity: 0; transition: opacity 0.5s ease-out; }
+        
+        /* 掃描線動畫 */
+        @keyframes scan {
+            0% { top: 0%; opacity: 0; }
+            50% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+        .animate-scan {
+            animation: scan 3s linear infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        
+        // --- 內嵌圖示元件 (解決 CDN 依賴問題) ---
+        const Icon = ({ children, className, size = 24, ...props }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className} 
+                {...props}
+            >
+                {children}
+            </svg>
+        );
+
+        const Flashlight = (props) => <Icon {...props}><path d="M18 6c0 2-3 3-3 3l-6-6s1-3 3-3c2.2 0 6 2.8 6 6Z"/><line x1="6" x2="2" y1="12" y2="16"/><line x1="8" x2="2" y1="18" y2="12"/><line x1="18" x2="12" y1="12" y2="18"/><line x1="12" x2="6" y1="18" y2="12"/></Icon>;
+        const Ghost = (props) => <Icon {...props}><path d="M9 22v-2c0-3.87-3.13-7-7-7h0"/><path d="M15 22v-2c0-3.87 3.13-7 7-7h0"/><path d="M12 2a5 5 0 0 0-5 5v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V7"/><path d="M12 2a5 5 0 0 1 5 5v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V7"/></Icon>; // Simplified representation
+        const Timer = (props) => <Icon {...props}><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></Icon>;
+        const Lock = (props) => <Icon {...props}><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></Icon>;
+        const Key = (props) => <Icon {...props}><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></Icon>;
+        const CheckCircle = (props) => <Icon {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></Icon>;
+        const ArrowRight = (props) => <Icon {...props}><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></Icon>;
+        const ShieldAlert = (props) => <Icon {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></Icon>;
+        const Skull = (props) => <Icon {...props}><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M8 20v2h8v-2"/><path d="m12.5 17-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/></Icon>;
+        const User = (props) => <Icon {...props}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></Icon>;
+        const Eye = (props) => <Icon {...props}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></Icon>;
+        const Sun = (props) => <Icon {...props}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></Icon>;
+        const CloudRain = (props) => <Icon {...props}><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M8 19v2"/><path d="M8 13v2"/><path d="M16 19v2"/><path d="M16 13v2"/><path d="M12 21v2"/><path d="M12 15v2"/></Icon>;
+        const CornerDownRight = (props) => <Icon {...props}><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></Icon>;
+        const Search = (props) => <Icon {...props}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></Icon>;
+        const Zap = (props) => <Icon {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></Icon>;
+        const Moon = (props) => <Icon {...props}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></Icon>;
+        const Heart = (props) => <Icon {...props}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></Icon>;
+        const Unlock = (props) => <Icon {...props}><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></Icon>;
+        const Flame = (props) => <Icon {...props}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.1.2-2.2.5-3.3.3-1.1.9-2 1.5-2.2Z"/></Icon>;
+        const RotateCcw = (props) => <Icon {...props}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></Icon>;
+
+        // 重新定義 Ghost 為更像幽靈的圖標
+        const GhostIcon = (props) => <Icon {...props}><path d="M9 22v-2c0-3.87-3.13-7-7-7h0"/><path d="M15 22v-2c0-3.87 3.13-7 7-7h0"/><path d="M12 2a5 5 0 0 0-5 5v2a2 2 0 0 0 2 2 2 2 0 0 0 2-2V7"/><path d="M12 2a5 5 0 0 1 5 5v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V7"/><path d="M10 10h.01"/><path d="M14 10h.01"/><path d="M10 14h4"/></Icon>;
+
+        const Game = () => {
+            // --- 遊戲狀態管理 ---
+            const [gameState, setGameState] = useState('start'); // start, playing, won, lost
+            const [currentLevel, setCurrentLevel] = useState(0);
+            const [lives, setLives] = useState(3);
+            const [timeLeft, setTimeLeft] = useState(15);
+            const [feedback, setFeedback] = useState(null); 
+            const [showExplanation, setShowExplanation] = useState(false);
+            const [isAttacking, setIsAttacking] = useState(false); // 怪獸攻擊玩家
+            
+            // 束縛模式狀態
+            const [isBound, setIsBound] = useState(false); 
+            const [rescueQ, setRescueQ] = useState(null);
+
+            // 動畫狀態
+            const [showDoorTransition, setShowDoorTransition] = useState(false);
+            const [doorOpen, setDoorOpen] = useState(false); // 控制門板移動
+            const [whiteout, setWhiteout] = useState(false); // 控制白光淡出
+            
+            const [escapeAnim, setEscapeAnim] = useState(false); // 玩家反擊動畫
+            const [failAnim, setFailAnim] = useState(false);     // 掙脫失敗動畫
+
+            const timerRef = useRef(null);
+
+            // --- 10 條隨機求生題目庫 ---
+            const rescueQuestionsPool = [
+                { id: "r1", question: "【求生題】中午 12 點太陽在頭頂時，你的影子會變得怎樣？", options: [ { text: "變得最長。", correct: false }, { text: "變得最短。", correct: true, explanation: "光源越垂直照射，影子越短。" }, { text: "消失不見。", correct: false } ] },
+                { id: "r2", question: "【求生題】哪種物體「無法」產生明顯的影子？", options: [ { text: "完全透明的玻璃。", correct: true, explanation: "光線能完全穿透，沒有阻擋，所以無影。" }, { text: "木頭桌子。", correct: false }, { text: "磨砂膠片。", correct: false } ] },
+                { id: "r3", question: "【求生題】潛望鏡裡面的鏡子是甚麼鏡？", options: [ { text: "凸透鏡。", correct: false }, { text: "凹面鏡。", correct: false }, { text: "平面鏡。", correct: true, explanation: "潛望鏡使用兩塊平面鏡反射光線。" } ] },
+                { id: "r4", question: "【求生題】光的三原色（紅、綠、藍）混合在一起會變成甚麼顏色？", options: [ { text: "黑色。", correct: false }, { text: "白色。", correct: true, explanation: "色光混合與顏料不同，光越加越亮，變成白光。" }, { text: "紫色。", correct: false } ] },
+                { id: "r5", question: "【求生題】為什麼我們不應該用肉眼直接看太陽？", options: [ { text: "因為太陽會害羞。", correct: false }, { text: "因為光線太強會灼傷視網膜。", correct: true, explanation: "強光聚焦在視網膜會造成永久傷害。" }, { text: "因為會看不清楚。", correct: false } ] },
+                { id: "r6", question: "【求生題】螢火蟲發出的光屬於哪一種？", options: [ { text: "反射光。", correct: false }, { text: "自身發光（發光體）。", correct: true, explanation: "螢火蟲透過化學反應自己發光。" }, { text: "折射光。", correct: false } ] },
+                { id: "r7", question: "【求生題】在停車場轉彎處常見的「凸面鏡」有什麼作用？", options: [ { text: "縮小視野。", correct: false }, { text: "擴大視野。", correct: true, explanation: "凸面鏡能發散光線，讓駕駛看到更寬廣的範圍。" }, { text: "把車子變大。", correct: false } ] },
+                { id: "r8", question: "【求生題】光在真空（沒有空氣的地方）中能傳播嗎？", options: [ { text: "可以。", correct: true, explanation: "光不需要介質，可以在真空中傳播。" }, { text: "不可以。", correct: false }, { text: "會變慢。", correct: false } ] },
+                { id: "r9", question: "【求生題】為什麼影子的顏色總是黑色的？", options: [ { text: "因為光線被物體擋住了。", correct: true, explanation: "影子是光照不到的區域，沒有光線進入眼睛就是黑色。" }, { text: "因為物體是黑色的。", correct: false }, { text: "因為空氣變黑了。", correct: false } ] },
+                { id: "r10", question: "【求生題】彩虹通常出現在什麼時候？", options: [ { text: "下雨前。", correct: false }, { text: "深夜。", correct: false }, { text: "雨後天晴。", correct: true, explanation: "空氣中有水滴，配合陽光照射才會產生折射和色散。" } ] }
+            ];
+
+            // --- 主線關卡資料庫 (12關) ---
+            const levels = [
+                { id: 1, title: "ZONE 01: 巨影迷宮", type: "直線傳播", scenario: "通道盡頭牆壁映出巨大怪獸陰影（高約 3 米）。光源就在怪獸背後極近處。", question: "為何影子異常巨大？", options: [ { text: "怪獸體型巨大，立即撤退。", correct: false }, { text: "物體靠近光源，遮擋範圍大，影子變大。", correct: true, explanation: "光沿直線傳播，物體離光源越近，形成的影子越大。" }, { text: "牆壁有放大功能。", correct: false } ] },
+                { id: 2, title: "ZONE 02: 轉角死角", type: "反射", scenario: "L 型走廊轉角有致命機關。你需要看清轉角後的情況，手邊有兩面鏡子。", question: "如何觀測轉角後方？", options: [ { text: "製作潛望鏡（光的反射）。", correct: true, explanation: "利用兩次反射繞過障礙物。" }, { text: "利用光的折射看穿牆壁。", correct: false }, { text: "用強光燒穿牆壁。", correct: false } ] },
+                { id: 3, title: "ZONE 03: 水下撈取", type: "折射", scenario: "鑰匙沉於深水槽底。水質清澈，從上方看影像清晰。", question: "只有一次伸手抓取機會，該抓哪裡？", options: [ { text: "瞄準看到的影像位置抓。", correct: false }, { text: "瞄準影像位置的「更深處」。", correct: true, explanation: "折射產生視深，實際物體比看起來更深。" }, { text: "瞄準影像位置的「更淺處」。", correct: false } ] },
+                { id: 4, title: "ZONE 04: 庭院日晷", type: "直線傳播", scenario: "早上 09:00，太陽位於東方。需確認影子方位以解鎖方向舵。", question: "影子指向何方？", options: [ { text: "東方。", correct: false }, { text: "西方。", correct: true, explanation: "光走直線，太陽在東，影子在西。" }, { text: "南方。", correct: false } ] },
+                { id: 5, title: "ZONE 05: 鏡像辨識", type: "平面鏡反射", scenario: "你的防護衣上印著 'P'。照鏡子確認身份。", question: "鏡中顯示的字母為何？", options: [ { text: "P (無變化)", correct: false }, { text: "b (上下顛倒)", correct: false }, { text: "q (左右倒置)", correct: true, explanation: "平面鏡成像左右相反。" } ] },
+                { id: 6, title: "ZONE 06: 光譜鎖", type: "折射與色散", scenario: "隱形光橋需要「七色光」啟動。現場有水霧噴嘴。", question: "如何製造七色光譜？", options: [ { text: "漫反射原理。", correct: false }, { text: "折射與色散原理。", correct: true, explanation: "白光穿過水滴折射分解成七色。" }, { text: "直線傳播原理。", correct: false } ] },
+                { id: 7, title: "ZONE 07: 反向代碼", type: "平面鏡應用", scenario: "廢棄救護車車頭印著反向文字 'ECNALUBMA'。", question: "此設計目的為何？", options: [ { text: "印刷錯誤。", correct: false }, { text: "讓前車後視鏡反射成正字。", correct: true, explanation: "鏡子會將反字再次倒置變回正字。" }, { text: "裝飾用途。", correct: false } ] },
+                { id: 8, title: "ZONE 08: 真實光源", type: "發光體", scenario: "黑暗房間需啟動光感應器。系統要求：「輸入真正發光體」。", question: "應選擇何者？", options: [ { text: "明亮的月亮。", correct: false }, { text: "光潔的鏡子。", correct: false }, { text: "燃燒的火把。", correct: true, explanation: "火把自身發光，是發光體。" } ] },
+                { id: 10, title: "ZONE 09: 阻擋雷射", type: "物體透明度", scenario: "需完全阻斷紅色雷射光束以關閉警報。", question: "應選擇何種材質擋板？", options: [ { text: "透明玻璃。", correct: false }, { text: "毛玻璃。", correct: false }, { text: "厚木板。", correct: true, explanation: "不透明物體能完全阻擋光線。" } ] },
+                { id: 11, title: "ZONE 10: 柔光照明", type: "漫反射", scenario: "需將光線柔和散開照亮全室，不能有刺眼光斑。", question: "光束應照在白紙還是鏡子上？", options: [ { text: "鏡子。", correct: false }, { text: "白紙。", correct: true, explanation: "白紙粗糙表面產生漫反射，光線柔和。" }, { text: "黑色絨布。", correct: false } ] },
+                { id: 12, title: "ZONE 11: 雷電測距", type: "光速vs音速", scenario: "看到閃電後，約 3 秒才聽到雷聲。", question: "此現象證明什麼？", options: [ { text: "光速遠快於音速。", correct: true, explanation: "光速極快，音速較慢，故先見光後聞聲。" }, { text: "音速快於光速。", correct: false }, { text: "眼睛比耳朵快。", correct: false } ] },
+                { id: 13, title: "ZONE 12: 終極日食", type: "天體排列", scenario: "最後一道鎖。需排列天體模型模擬「日食」。", question: "正確順序為何？", options: [ { text: "太陽 — 地球 — 月球。", correct: false }, { text: "地球 — 太陽 — 月球。", correct: false }, { text: "太陽 — 月球 — 地球。", correct: true, explanation: "月球在中間擋住陽光，形成日食。" } ] }
+            ];
+
+            const startGame = () => {
+                setGameState('playing');
+                setCurrentLevel(0);
+                setLives(3);
+                setTimeLeft(15);
+                setFeedback(null);
+                setShowExplanation(false);
+                setIsAttacking(false);
+                setIsBound(false);
+                setEscapeAnim(false);
+                setFailAnim(false);
+                setShowDoorTransition(false);
+                setDoorOpen(false);
+                setWhiteout(false);
+            };
+
+            const returnToMenu = () => {
+                setGameState('start');
+            };
+
+            const generateRescueQuestion = () => {
+                setRescueQ(prevQ => {
+                    let newQ;
+                    do {
+                        const randomIndex = Math.floor(Math.random() * rescueQuestionsPool.length);
+                        newQ = rescueQuestionsPool[randomIndex];
+                    } while (prevQ && newQ.id === prevQ.id); 
+                    return newQ;
+                });
+            };
+
+            useEffect(() => {
+                const isAnimating = escapeAnim || failAnim;
+                if (gameState === 'playing' && !showExplanation && timeLeft > 0 && !showDoorTransition && !isAnimating) {
+                    timerRef.current = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+                } else if (timeLeft === 0 && gameState === 'playing' && !showExplanation && !showDoorTransition && !isAnimating) {
+                    handleTimeout();
+                }
+                return () => clearInterval(timerRef.current);
+            }, [timeLeft, gameState, showExplanation, showDoorTransition, isBound, escapeAnim, failAnim]);
+
+            const triggerAttack = () => {
+                setIsAttacking(true);
+                setLives(prev => {
+                    const newLives = prev - 1;
+                    if (newLives <= 0) setTimeout(() => setGameState('lost'), 2000);
+                    return newLives;
+                });
+                setTimeout(() => setIsAttacking(false), 800);
+            };
+
+            const handleTimeout = () => {
+                clearInterval(timerRef.current);
+                if (isBound) {
+                    setFailAnim(true);
+                    triggerAttack();
+                    setTimeout(() => {
+                        setFailAnim(false);
+                        generateRescueQuestion();
+                        setTimeLeft(10);
+                    }, 1000);
+                } else {
+                    enterBindingMode();
+                }
+            };
+
+            const enterBindingMode = () => {
+                setFeedback('wrong');
+                setIsBound(true);
+                setTimeLeft(10);
+                generateRescueQuestion();
+            };
+
+            const handleMainAnswer = (option) => {
+                clearInterval(timerRef.current);
+                if (option.correct) {
+                    setFeedback('correct');
+                    setShowExplanation(true);
+                } else {
+                    enterBindingMode();
+                }
+            };
+
+            const handleRescueAnswer = (option) => {
+                clearInterval(timerRef.current);
+                if (option.correct) {
+                    setEscapeAnim(true);
+                    setTimeout(() => {
+                        setEscapeAnim(false);
+                        setIsBound(false);
+                        setFeedback('correct'); 
+                        setShowExplanation(true); 
+                    }, 1500); 
+                } else {
+                    setFailAnim(true);
+                    triggerAttack(); 
+                    setTimeout(() => {
+                        setFailAnim(false);
+                        generateRescueQuestion(); 
+                        setTimeLeft(10); 
+                    }, 1000);
+                }
+            };
+
+            const triggerNextLevelAnimation = () => {
+                if (currentLevel < levels.length - 1) {
+                    setShowDoorTransition(true);
+                    setDoorOpen(false);
+                    setWhiteout(false);
+                    setTimeout(() => setDoorOpen(true), 500);
+                    setTimeout(() => {
+                        setWhiteout(true);
+                        setCurrentLevel(prev => prev + 1);
+                        setTimeLeft(15);
+                        setFeedback(null);
+                        setShowExplanation(false);
+                        setIsAttacking(false);
+                        setIsBound(false);
+                    }, 2000);
+                    setTimeout(() => setShowDoorTransition(false), 2500);
+                } else {
+                    setGameState('won');
+                }
+            };
+
+            const nextLevel = () => {
+                if (lives <= 0) return;
+                triggerNextLevelAnimation();
+            };
+
+            const renderScene = (levelId) => {
+                switch(levelId) {
+                    case 1: return (<div className="h-40 relative bg-slate-800 border border-slate-600 rounded overflow-hidden flex items-center justify-center shadow-inner"><div className="absolute left-4 top-1/2 -translate-y-1/2"><Flashlight size={30} className="text-blue-200 rotate-0" /></div><div className="absolute left-16 top-1/2 -translate-y-1/2 w-4 h-4 bg-red-500 rounded-full animate-pulse z-10 shadow-[0_0_10px_red]"></div><div className="absolute left-12 top-1/2 -translate-y-1/2 w-0 h-0 border-l-[100px] border-l-yellow-200/20 border-y-[40px] border-y-transparent"></div><div className="absolute right-10 top-1/2 -translate-y-1/2 w-8 h-24 bg-black/90 blur-sm rounded"></div></div>);
+                    case 2: return (<div className="h-40 relative bg-slate-800 border border-slate-600 rounded flex items-center justify-center p-4"><div className="w-48 h-32 border-4 border-slate-900 relative bg-slate-700/50"><div className="absolute top-0 right-0 w-24 h-full bg-slate-900"></div><div className="absolute bottom-2 left-2"><Eye className="text-blue-300" size={24}/></div><div className="absolute top-2 right-2 text-xs font-bold border border-green-500 text-green-500 p-1">CODE: 1234</div><div className="absolute top-4 right-4 w-32 h-0.5 bg-red-500 -translate-x-full shadow-[0_0_5px_red]"></div><div className="absolute top-4 left-4 w-0.5 h-24 bg-red-500 shadow-[0_0_5px_red]"></div><div className="absolute bottom-4 left-4 w-12 h-0.5 bg-red-500 shadow-[0_0_5px_red]"></div><div className="absolute top-4 left-4 w-8 h-1 bg-blue-400 -rotate-45 origin-center"></div><div className="absolute bottom-4 left-4 w-8 h-1 bg-blue-400 -rotate-45 origin-center"></div></div></div>);
+                    case 3: return (<div className="h-40 relative bg-slate-800 border border-slate-600 rounded flex flex-col items-center justify-end overflow-hidden"><div className="w-full h-24 bg-blue-500/20 absolute bottom-0 border-t border-blue-400/30"></div><Key className="text-yellow-600 absolute bottom-2 left-1/2 -translate-x-1/2" size={24} /><Key className="text-yellow-200/50 absolute bottom-8 left-1/2 -translate-x-1/2 animate-pulse" size={24} /><div className="absolute top-2 right-2"><Eye size={24} className="text-blue-300"/></div><svg className="absolute inset-0 w-full h-full pointer-events-none"><line x1="50%" y1="75%" x2="80%" y2="20%" stroke="red" strokeDasharray="4" strokeWidth="1" /></svg></div>);
+                    case 4: return (<div className="h-40 relative bg-slate-800 border border-slate-600 rounded flex items-center justify-center"><div className="absolute top-4 right-4"><Sun className="text-orange-500 animate-spin-slow" size={40}/></div><div className="w-40 h-40 rounded-full border-2 border-slate-500 relative flex items-center justify-center bg-slate-700 shadow-inner transform rotate-x-60"><div className="w-1 h-16 bg-black absolute bottom-1/2 left-1/2 -translate-x-1/2 origin-bottom"></div><div className="w-16 h-1 bg-black/50 absolute top-1/2 left-1/2 origin-left -translate-y-1/2 rotate-180"></div><span className="absolute top-2 text-xs font-bold text-slate-400">N</span></div></div>);
+                    case 5: return (<div className="h-40 relative bg-slate-800 flex items-center justify-center space-x-8"><div className="flex flex-col items-center text-blue-200"><User size={40} /><div className="bg-slate-700 border border-blue-500 p-2 mt-2 font-serif text-2xl font-bold">P</div></div><div className="h-32 w-1 bg-blue-400 shadow-[0_0_10px_blue]"></div><div className="flex flex-col items-center opacity-50 text-blue-200"><User size={40} /><div className="bg-slate-700 border border-blue-500/50 p-2 mt-2 font-serif text-2xl font-bold border-dashed">?</div></div></div>);
+                    case 6: return (<div className="h-40 relative bg-slate-800 flex items-center justify-center overflow-hidden"><Sun className="absolute top-2 left-2 text-yellow-500" /><CloudRain className="absolute top-2 right-10 text-blue-400" /><div className="w-64 h-64 rounded-full border-[6px] border-t-red-500 border-transparent absolute top-20 opacity-80"></div><div className="w-60 h-60 rounded-full border-[6px] border-t-green-500 border-transparent absolute top-22 opacity-80"></div><div className="w-56 h-56 rounded-full border-[6px] border-t-blue-500 border-transparent absolute top-24 opacity-80"></div></div>);
+                    case 7: return (<div className="h-40 bg-slate-800 flex items-center justify-center relative"><div className="bg-white/90 border-4 border-red-500 p-4 rounded text-3xl font-black text-red-600 tracking-widest scale-x-[-1] shadow-[0_0_15px_white]">AMBULANCE</div></div>);
+                    case 8: return (<div className="h-40 bg-black flex items-center justify-around"><div className="flex flex-col items-center text-gray-600"><Moon size={32} /></div><div className="flex flex-col items-center text-orange-500"><div className="w-4 h-8 bg-orange-200 animate-pulse relative"><div className="absolute -top-4 left-0 w-4 h-6 bg-orange-500 rounded-full blur-sm animate-bounce shadow-[0_0_20px_orange]"></div></div><span className="text-xs mt-2">Fire</span></div></div>);
+                    case 10: return (<div className="h-40 bg-slate-900 flex flex-col items-center justify-center space-y-4"><div className="flex items-center w-full justify-center space-x-4"><div className="h-1 w-20 bg-red-600 shadow-[0_0_10px_red]"></div><div className="w-4 h-20 bg-amber-900 border border-amber-800"></div><div className="h-1 w-20 bg-transparent border-t border-dashed border-slate-700"></div></div></div>);
+                    case 11: return (<div className="h-40 bg-slate-800 flex items-center justify-center space-x-12"><div className="flex flex-col items-center"><div className="w-24 h-1 bg-gray-400 mb-2 shadow-[0_0_10px_white]"></div><div className="flex flex-col items-center"><ArrowRight className="rotate-45 text-red-500" size={20}/></div></div><div className="flex flex-col items-center"><svg width="100" height="10" className="mb-2 stroke-gray-400"><path d="M0,5 L10,0 L20,8 L30,2 L40,6 L50,0 L60,7 L70,3 L80,8 L90,1 L100,5" fill="none"/></svg><div className="relative w-10 h-10"><ArrowRight className="absolute top-0 rotate-45 text-red-500" size={20}/></div></div></div>);
+                    case 12: return (<div className="h-40 bg-slate-800 flex items-center justify-between px-10 relative overflow-hidden"><div className="absolute top-0 left-0 w-full h-full bg-slate-900/50"></div><Zap size={60} className="text-yellow-400 fill-yellow-400 animate-pulse z-10 shadow-[0_0_30px_yellow]" /><div className="flex flex-col items-center z-10"><User className="text-white" size={40}/><span className="text-white text-xs">👂 3s+</span></div></div>);
+                    case 13: return (<div className="h-40 bg-black flex items-center justify-center space-x-4"><Sun size={48} className="text-yellow-500 fill-yellow-500 shadow-[0_0_30px_orange]" /><div className="w-8 h-8 rounded-full bg-gray-600 border border-gray-500 relative z-10"></div><div className="w-16 h-16 rounded-full bg-blue-900 flex items-center justify-center overflow-hidden relative"><div className="absolute left-0 w-4 h-4 bg-black/80 blur-sm rounded-full"></div></div></div>);
+                    default: return <div className="h-40 bg-slate-800 flex items-center justify-center text-slate-500">No Image</div>;
+                }
+            };
+
+            if (gameState === 'start') {
+                return (
+                    <div className="min-h-screen bg-slate-950 p-4 flex items-center justify-center font-mono relative overflow-hidden">
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,_rgba(15,23,42,0),_rgba(0,0,0,1))] pointer-events-none"></div>
+                        <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')] opacity-20"></div>
+                        <div className="max-w-3xl w-full bg-slate-900/90 backdrop-blur-md shadow-[0_0_50px_rgba(0,0,0,0.8)] min-h-[600px] relative border border-slate-700 rounded-lg overflow-hidden">
+                            <div className="h-2 w-full bg-gradient-to-r from-red-900 via-red-600 to-red-900 animate-pulse"></div>
+                            <div className="p-12 relative z-10">
+                                <div className="flex justify-between items-start mb-8 border-b border-slate-700 pb-4">
+                                    <div>
+                                        <h1 className="text-5xl font-black mb-2 text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-400 tracking-tighter">LIGHT AGENT</h1>
+                                        <p className="text-sm text-red-500 tracking-[0.5em] font-bold">ESCAPE PROTOCOL INITIATED</p>
+                                    </div>
+                                    <ShieldAlert className="text-red-600 animate-pulse" size={64} />
+                                </div>
+                                <div className="space-y-6 text-lg text-slate-300 leading-relaxed font-sans">
+                                    <p className="border-l-4 border-red-600 pl-4 bg-red-900/10 py-2"><strong className="text-white">緊急警報：</strong> 實驗室電力系統已崩潰。黑影巨獸（Shadow Beast）正在狩獵倖存者。</p>
+                                    <p>你擁有 3 次生命。如果答錯或超時，你會被<strong className="text-red-400">束縛</strong>。在束縛狀態下答錯會<strong className="text-red-400">扣除生命</strong>並<strong className="text-red-400">強制換題</strong>！</p>
+                                    <div className="grid grid-cols-2 gap-4 mt-8">
+                                        <div className="bg-slate-800/50 p-4 border border-slate-600 rounded flex items-center text-red-400"><Heart className="mr-3 fill-red-900" /> <span>生存機會：3 次</span></div>
+                                        <div className="bg-slate-800/50 p-4 border border-slate-600 rounded flex items-center text-blue-400"><Timer className="mr-3" /> <span>解鎖時限：15s / 10s(束縛)</span></div>
+                                    </div>
+                                    <button onClick={startGame} className="w-full mt-8 bg-red-700 hover:bg-red-600 text-white font-bold py-5 px-8 text-xl flex items-center justify-center group rounded transition-all shadow-[0_0_20px_rgba(220,38,38,0.5)]">[ 啟動逃生程序 ] <ArrowRight className="ml-2 group-hover:translate-x-2 transition-transform" /></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-black text-slate-200 p-4 md:p-8 font-sans relative overflow-hidden">
+                    {showDoorTransition && (
+                        <div className={`fixed inset-0 z-[100] flex items-center justify-center bg-black perspective-[2000px] ${whiteout ? 'fade-out' : ''}`}>
+                            <div className={`absolute left-0 top-0 w-1/2 h-full bg-slate-900 border-r-4 border-slate-700 flex items-center justify-end door-transition ${doorOpen ? '-translate-x-full' : 'translate-x-0'}`} style={{ backgroundImage: "url('https://www.transparenttextures.com/patterns/carbon-fibre.png')" }}><div className="w-16 h-64 border-y-4 border-l-4 border-yellow-600/50 bg-yellow-900/20 mr-4"></div></div>
+                            <div className={`absolute right-0 top-0 w-1/2 h-full bg-slate-900 border-l-4 border-slate-700 flex items-center justify-start door-transition ${doorOpen ? 'translate-x-full' : 'translate-x-0'}`} style={{ backgroundImage: "url('https://www.transparenttextures.com/patterns/carbon-fibre.png')" }}><div className="w-16 h-64 border-y-4 border-r-4 border-yellow-600/50 bg-yellow-900/20 ml-4"></div></div>
+                            <div className={`absolute inset-0 bg-white transition-opacity duration-[1500ms] ${doorOpen ? 'opacity-100' : 'opacity-0'} pointer-events-none`}></div>
+                            <div className={`absolute text-green-500 font-black text-6xl tracking-widest transition-opacity duration-500 ${doorOpen ? 'opacity-0' : 'opacity-100 animate-pulse'}`}>ACCESS GRANTED</div>
+                        </div>
+                    )}
+
+                    {escapeAnim && (
+                        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-blue-500/10 backdrop-blur-sm animate-in fade-in duration-200">
+                            <div className="absolute inset-0 flex items-center justify-center"><div className="w-full h-32 bg-blue-400 blur-xl animate-pulse opacity-50"></div><div className="w-full h-8 bg-white blur-md"></div></div>
+                            <div className="z-10 scale-150 transition-transform duration-300 translate-x-32"><User size={120} className="text-blue-200 drop-shadow-[0_0_20px_blue]" /></div>
+                            <div className="absolute top-1/2 mt-32 text-5xl font-black text-white tracking-widest italic skew-x-12 border-4 border-white p-2">COUNTER ATTACK!</div>
+                        </div>
+                    )}
+
+                    {failAnim && (
+                        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-red-600/40 backdrop-blur-sm animate-pulse">
+                            <div className="scale-150 p-6 bg-red-800 rounded-full shadow-[0_0_50px_red] animate-ping"><Skull size={64} className="text-white" /></div>
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none"><div className="w-[120%] h-4 bg-red-900 rotate-45 absolute shadow-[0_0_20px_black]"></div><div className="w-[120%] h-4 bg-red-900 -rotate-45 absolute shadow-[0_0_20px_black]"></div></div>
+                            <div className="absolute top-1/2 mt-24 text-4xl font-black text-red-500 tracking-widest shake-animation">CRITICAL DAMAGE</div>
+                        </div>
+                    )}
+
+                    <div className={`max-w-4xl mx-auto bg-slate-900/80 backdrop-blur border shadow-[0_0_100px_rgba(0,0,0,0.9)] min-h-[800px] relative flex flex-col rounded-lg overflow-hidden transition-colors duration-500 ${isBound ? 'border-red-600 shadow-[0_0_50px_red]' : 'border-slate-700'}`}>
+                        {(gameState === 'won' || gameState === 'lost') && (
+                            <div className="absolute inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-12 text-center animate-in fade-in duration-1000">
+                                {gameState === 'won' ? (
+                                    <div className="border border-green-500/50 p-10 bg-green-900/20 rounded-lg shadow-[0_0_50px_green]">
+                                        <Sun size={100} className="text-green-400 mx-auto mb-6 animate-spin-slow" />
+                                        <h2 className="text-6xl font-black text-white mb-4 tracking-tighter">ESCAPE SUCCESS</h2>
+                                        <p className="font-mono text-green-300 mb-8">所有閘門已開啟。存活確認。</p>
+                                        <button onClick={returnToMenu} className="bg-green-600 hover:bg-green-500 text-black font-bold px-8 py-4 rounded text-xl flex items-center justify-center w-full"><RotateCcw className="mr-2" /> 重新開始 (RESTART)</button>
+                                    </div>
+                                ) : (
+                                    <div className="border border-red-500/50 p-10 bg-red-900/20 rounded-lg shadow-[0_0_50px_red]">
+                                        <Skull size={100} className="text-red-500 mx-auto mb-6 animate-pulse" />
+                                        <h2 className="text-6xl font-black text-white mb-4 tracking-tighter">K.I.A.</h2>
+                                        <p className="font-mono text-red-400 mb-8">生命信號消失。任務失敗。</p>
+                                        <button onClick={returnToMenu} className="bg-red-700 hover:bg-red-600 text-white font-bold px-8 py-4 rounded text-xl flex items-center justify-center w-full"><RotateCcw className="mr-2" /> 重新開始 (RESTART)</button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="flex justify-between items-center bg-black/50 p-4 border-b border-slate-700">
+                            <div><h2 className="text-2xl font-bold text-slate-100 uppercase tracking-widest">{levels[currentLevel].title}</h2><span className="text-blue-400 text-xs font-mono">SUBJECT: {levels[currentLevel].type}</span></div>
+                            <div className="text-right flex flex-col items-end"><div className="flex mb-1 space-x-2">{[...Array(3)].map((_, i) => (<Heart key={i} size={20} className={`${i < lives ? 'text-red-600 fill-red-600 drop-shadow-[0_0_5px_red]' : 'text-slate-800'}`} />))}</div><div className="text-xs font-mono text-slate-500">SECURE LEVEL {currentLevel + 1}/{levels.length}</div></div>
+                        </div>
+
+                        <div className="flex-1 p-6 md:p-10 relative">
+                            <div className={`mb-6 relative overflow-hidden border-2 bg-black h-48 shadow-lg rounded transition-all duration-300 ${isBound ? 'border-red-600 h-64 shadow-[0_0_30px_red]' : 'border-slate-800'}`}>
+                                <div className="absolute top-0 left-0 w-full bg-slate-900/80 text-white text-[10px] px-2 py-1 font-mono flex justify-between z-20 border-b border-slate-700">
+                                    <span className="flex items-center"><span className={`w-2 h-2 rounded-full animate-pulse mr-2 ${isBound ? 'bg-red-600' : 'bg-green-500'}`}></span> {isBound ? 'STATUS: CAPTURED' : 'LIVE FEED: SECURE'}</span>
+                                    <span className={`text-lg ${timeLeft <= 5 || isBound ? 'animate-pulse text-red-500 font-bold' : 'text-blue-400'}`}>{isBound ? 'CRITICAL FAILURE' : `00:${timeLeft < 10 ? `0${timeLeft}` : timeLeft}`}</span>
+                                </div>
+                                <div className="absolute bottom-4 z-0 transition-all duration-[500ms] ease-out" style={{ left: isBound ? '50%' : `${10 + (15 - timeLeft) * 4}%`, transform: escapeAnim ? 'translateX(100%) scale(0.5) rotate(45deg)' : isBound ? 'translateX(-50%) scale(5)' : `scale(${1 + (15 - timeLeft) * 0.1})`, opacity: escapeAnim ? 0 : (isBound ? 1 : 0.6 + (15 - timeLeft) * 0.02), filter: `blur(${isBound ? 0 : 2}px)` }}><GhostIcon size={80} className={`${isBound || timeLeft < 3 ? 'text-red-600 drop-shadow-[0_0_20px_red]' : 'text-gray-600'} transition-colors duration-300`} /></div>
+                                {isBound && !escapeAnim && (<div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in"><Lock size={64} className="text-red-500 mb-2 animate-bounce" /><h2 className="text-3xl font-black text-red-500 tracking-widest border-4 border-red-500 p-2 transform rotate-12">CAPTURED</h2><p className="text-white mt-4 font-mono animate-pulse">SOLVE TO ESCAPE</p><p className="text-red-400 text-xs mt-2 font-mono">TIME LIMIT: 10s</p></div>)}
+                            </div>
+
+                            {isBound ? (
+                                <div className={`bg-red-900/20 p-6 rounded-lg border-2 border-red-600 animate-in zoom-in duration-300 ${failAnim ? 'shake-animation' : ''}`}>
+                                    <div className="flex items-center mb-4 text-red-400"><Flame className="mr-2 animate-pulse" /><h3 className="font-bold text-xl">緊急協議：回答以掙脫束縛</h3><span className="ml-auto text-sm bg-red-900 px-2 py-1 rounded">剩餘時間: {timeLeft}s</span></div>
+                                    <p className="text-lg text-white mb-6 font-bold">{rescueQ.question}</p>
+                                    <div className="space-y-3">{rescueQ.options.map((option, idx) => (<button key={idx} onClick={() => handleRescueAnswer(option)} className="w-full text-left p-4 border border-red-500/50 bg-black hover:bg-red-900/50 text-red-200 rounded transition-all hover:scale-[1.02] active:scale-95"><span className="font-mono font-bold mr-3">{String.fromCharCode(65 + idx)}.</span>{option.text}</button>))}</div>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="mb-6 border border-slate-600 bg-black/40 p-4 rounded relative overflow-hidden group"><div className="absolute top-0 left-0 bg-blue-500/20 px-2 py-1 text-[10px] text-blue-300 font-mono">FIG 1.1 - VISUAL FEED</div><div className="absolute inset-0 bg-gradient-to-b from-transparent via-blue-500/5 to-transparent h-4 animate-scan pointer-events-none"></div>{renderScene(levels[currentLevel].id)}</div>
+                                    <div className="flex items-start mb-6 bg-slate-800/50 p-4 rounded border-l-2 border-slate-500"><Search className="mr-3 mt-1 text-blue-400 shrink-0" /><p className="text-lg leading-relaxed text-slate-200">{levels[currentLevel].scenario}</p></div>
+                                    <div className="bg-slate-800/30 p-6 rounded-lg border border-slate-700 mb-8"><h3 className="font-bold text-xl mb-6 flex items-center text-blue-100"><CornerDownRight className="mr-2 text-blue-500"/> {levels[currentLevel].question}</h3><div className="space-y-3">{levels[currentLevel].options.map((option, idx) => (<button key={idx} disabled={showExplanation} onClick={() => handleMainAnswer(option)} className={`w-full text-left p-4 border transition-all relative group rounded ${showExplanation ? option.correct ? 'border-green-500 bg-green-900/30 text-green-100 shadow-[0_0_10px_green]' : 'border-slate-700 text-slate-500 opacity-50' : 'border-slate-600 hover:border-blue-400 hover:bg-slate-700 bg-slate-800/80 text-slate-300'}`}><span className="font-mono font-bold mr-3 text-slate-500 group-hover:text-blue-400 transition-colors">{String.fromCharCode(65 + idx)}.</span>{option.text}{showExplanation && option.correct && (<CheckCircle className="absolute right-4 top-1/2 -translate-y-1/2 text-green-500 drop-shadow-[0_0_5px_green]" />)}</button>))}</div></div>
+                                </>
+                            )}
+
+                            {showExplanation && !isBound && (
+                                <div className="relative mt-8 p-6 border-2 border-dashed border-green-500/50 bg-green-900/10 rounded animate-in slide-in-from-bottom-5">
+                                    <div className="absolute -top-4 -right-4 border-2 border-green-500 p-2 text-xl font-black rotate-12 bg-black shadow-lg text-green-500">ACCESS GRANTED</div>
+                                    <h4 className="font-bold text-slate-100 mb-2">SYSTEM ANALYSIS:</h4>
+                                    <p className="text-slate-300 mb-6">{levels[currentLevel].options.find(o => o.correct).explanation}</p>
+                                    {lives > 0 && (<button onClick={nextLevel} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded text-lg flex items-center justify-center shadow-[0_0_20px_blue] transition-all">前往下一關卡 / PROCEED <ArrowRight className="ml-2" /></button>)}
+                                </div>
+                            )}
+                        </div>
+                        <div className="bg-black p-2 text-center text-[10px] font-mono text-slate-600 border-t border-slate-800">SECURE_CONNECTION_V11.0 // ENCRYPTED</div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<Game />);
+    </script>
+</body>
+</html>
